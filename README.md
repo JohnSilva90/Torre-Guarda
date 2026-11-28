@@ -16,7 +16,7 @@ A torre fica no centro e **atira sozinha** nos inimigos que chegam de todos os l
 
 - 💰 **Ouro** dos inimigos derrotados compra melhorias: Dano, Cadência, Vida, Regeneração, Alcance e Ouro por abate
 - ⭐ Ao subir de **nível**, escolha 1 entre 3 **poderes**: Tiro Múltiplo, Raio Encadeado, Golpe Crítico, Campo Tóxico, Gelo, Explosivo, Vampirismo, Tornado, Ganância, Tiro Perfurante, Escudo, Meteoro, Dragão e Círculo de Fogo
-- 🌟 Cada poder sobe de 1 a 4 estrelas e, na 5ª, vira **MESTRE** (estrela vermelha). Ex.: o Dragão vira um dragão gigante em chamas e o Meteoro faz cair 3 meteoros de uma vez (a Ganância é exceção: vai até 5 estrelas normais, com +10% de ouro garantido por estrela)
+- 🌟 Cada poder sobe de 1 a 4 estrelas e, na 5ª, vira **MESTRE** (estrela vermelha). Ex.: o Dragão vira um dragão gigante em chamas e o Meteoro faz cair 3 meteoros de uma vez (a Ganância é exceção: vai até 5 estrelas normais, com +30% de ouro garantido por estrela)
 - 💰 O ouro de cada inimigo aumenta a cada 5 ondas
 - 👹 **Chefão** a cada 30 ondas, cada um mais forte que o anterior
 - 🎁 **Recompensa do chefão**: ao derrotá-lo, faça 2 escolhas seguidas: um poder que você já tem vai direto para o nível máximo (**MESTRE**) e outro sobe +1 estrela

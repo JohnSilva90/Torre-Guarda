@@ -152,7 +152,7 @@ const POW = [
   { k:'boom',  ic:'🔥', nome:'Explosivo',      d:l => `Tiros explodem, causando ${30 + l * 15}% do dano em área.` },
   { k:'vamp',  ic:'🩸', nome:'Vampirismo',     d:l => `Cada abate cura ${vampAbate(l + 1).toFixed(2).replace('.', ',')}% da vida máxima e cada tiro rouba ${vampTiro(l + 1).toFixed(1).replace('.', ',')}% do dano causado.` },
   { k:'storm', ic:'🌪️', nome:'Tornado',        d:l => `Um tornado gira em volta da torre (${l + 1}x).` },
-  { k:'greed', ic:'🪙', nome:'Ganância',       semMestre:true, d:l => `Todo inimigo derrotado dá +${(l + 1) * 10}% de ouro.` },
+  { k:'greed', ic:'🪙', nome:'Ganância',       semMestre:true, d:l => `Todo inimigo derrotado dá +${(l + 1) * 30}% de ouro.` },
   { k:'pierce',ic:'🗡️', nome:'Tiro Perfurante',d:l => `Tiros atravessam e acertam até ${l + 2} inimigos em linha.` },
   { k:'shield',ic:'🛡️', nome:'Escudo',         d:l => `Escudo absorve dano até ${(l + 1) * 12}% da vida máxima. Recarrega após 3s sem levar dano.` },
   { k:'meteor',ic:'☄️', nome:'Meteoro',        d:l => l + 1 === POW_MAX
@@ -273,8 +273,8 @@ function damage(e, amt, crit){
 function kill(e){
   G.kills++;
   let g = e.gold * st('gold');
-  // ganância: +10% de ouro garantido por estrela (1★ +10% ... 5★ +50%)
-  if (G.pw.greed) g *= 1 + G.pw.greed * 0.1;
+  // ganância: +30% de ouro garantido por estrela (1★ +30% ... 5★ +150%), multiplica junto com Ouro/abate
+  if (G.pw.greed) g *= 1 + G.pw.greed * 0.3;
   G.gold += g;
   G.xp += e.xp;
   if (G.pw.vamp) G.hp = Math.min(st('hp'), G.hp + st('hp') * vampAbate(G.pw.vamp) / 100);
