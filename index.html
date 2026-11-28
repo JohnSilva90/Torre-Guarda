@@ -144,16 +144,16 @@ const cost = (u, l) => Math.ceil(u.base * Math.pow(1.33, l));
 
 // ---------- poderes (nível) ----------
 const POW = [
-  { k:'multi', ic:'🏹', nome:'Tiro Múltiplo',  d:l => `Atira em ${l + 2} inimigos ao mesmo tempo.` },
+  { k:'multi', ic:'🏹', nome:'Tiro Múltiplo',  d:l => `Atira em ${l + 2} inimigos ao mesmo tempo, com ${multiFlechas(l + 1)} flechas seguidas em cada um.` },
   { k:'chain', ic:'⚡', nome:'Raio Encadeado', d:l => `${20 + l * 15}% de chance de um raio pular para ${l + 2} inimigos.` },
   { k:'crit',  ic:'💥', nome:'Golpe Crítico',  d:l => `${(l + 1) * 10}% de chance de causar dano triplo.` },
   { k:'aura',  ic:'☣️', nome:'Campo Tóxico',   d:l => `Veneno em volta da torre: ${(l + 1) * 25}% do dano por segundo.` },
   { k:'frost', ic:'❄️', nome:'Gelo',           d:l => `Tiros deixam inimigos ${(l + 1) * 12}% mais lentos.` },
   { k:'boom',  ic:'🔥', nome:'Explosivo',      d:l => `Tiros explodem, causando ${30 + l * 15}% do dano em área.` },
   { k:'vamp',  ic:'🩸', nome:'Vampirismo',     d:l => `Cada abate cura ${vampAbate(l + 1).toFixed(2).replace('.', ',')}% da vida máxima e cada tiro rouba ${vampTiro(l + 1).toFixed(1).replace('.', ',')}% do dano causado.` },
-  { k:'storm', ic:'🌪️', nome:'Tornado',        d:l => `Um tornado gira em volta da torre (${l + 1}x).` },
+  { k:'storm', ic:'🌪️', nome:'Tornado',        d:l => `${l === 0 ? 'Um tornado gira' : `${l + 1} tornados giram`} em volta do mago, causando ${Math.round(stormMul(l + 1) * 100)}% do dano a cada toque.` },
   { k:'greed', ic:'🪙', nome:'Ganância',       semMestre:true, d:l => `Todo inimigo derrotado dá +${(l + 1) * 30}% de ouro.` },
-  { k:'pierce',ic:'🗡️', nome:'Tiro Perfurante',d:l => `Tiros atravessam e acertam até ${l + 2} inimigos em linha.` },
+  { k:'pierce',ic:'🗡️', nome:'Tiro Perfurante',d:l => `Tiros atravessam e acertam até ${l + 3} inimigos em linha.` },
   { k:'shield',ic:'🛡️', nome:'Escudo',         d:l => `Escudo absorve dano até ${(l + 1) * 12}% da vida máxima. Recarrega após 3s sem levar dano.` },
   { k:'meteor',ic:'☄️', nome:'Meteoro',        d:l => l + 1 === POW_MAX
       ? `MESTRE: caem ${meteorQtd(5)} meteoros gigantes de uma vez, em áreas diferentes e maiores (${meteorMul(5).toFixed(1)}x o dano).`
@@ -185,6 +185,14 @@ const vampAbate = l => l * 0.24;
 const vampTiro = l => l * 1;
 const shieldMax = () => st('hp') * 0.12 * G.pw.shield;
 const DRAGON_R = 62;                               // raio da órbita do dragão
+// tiro múltiplo: flechas seguidas em cada alvo por estrela (1★ 2 · 2★ 3 · 3★ 3 · 4★ 4 · 5★ 5)
+const multiFlechas = l => [1, 2, 3, 3, 4, 5][Math.min(l, 5)];
+const FLECHA_GAP = 0.08;                           // segundos entre uma flecha e a próxima da rajada
+// tornado: 1 tornado por estrela, numa órbita fixa mais larga que a do dragão (não se encostam)
+const STORM_R = 98;
+const stormMul = l => 0.6 + (l - 1) * 0.15;              // 60%, 75%, 90%, 105%, 120% do dano por toque
+const stormSpd = l => [0, 1.6, 1.9, 2.15, 2.3, 2.4][Math.min(l, 5)];   // giro um pouco mais rápido por estrela
+const stormAng = (i, n) => G.stormA + i * Math.PI * 2 / n;
 // ponta do cajado do mago: em repouso aponta para cima; ao lançar, inclina na direção do alvo
 function mageTip(){
   const f = G.face || 1, hx = f * 4, hy = -31 + Math.sin(G.t * 3) * 0.6;
@@ -205,7 +213,7 @@ function newGame(){
     enemies: [], shots: [], fx: [], texts: [], bolts: [], meteors: [], dshots: [],
     toSpawn: 0, spawnT: 0, waveBreak: 1.5, fireT: 0, auraT: 0,
     shield: 0, shieldT: 0, meteorT: 2, dragonT: 0, burnT: 0,
-    t: 0, over: false, paused: false, choosing: false, kills: 0,
+    stormA: 0, t: 0, over: false, paused: false, choosing: false, kills: 0,
   };
   G.hp = st('hp');
   refreshUps(); updateHud();
@@ -438,13 +446,15 @@ function step(dt){
       G.aim = Math.atan2(t0.y + 31, t0.x - G.face * 4);
       G.castT = 0.22;
       const tip = mageTip();
-      for (const t of alvos) {
+      const flechas = multiFlechas(G.pw.multi);
+      for (const t of alvos) for (let f = 0; f < flechas; f++) {
+        const wait = f * FLECHA_GAP;   // rajada: uma flecha atrás da outra
         if (G.pw.pierce) {
           // tiro perfurante: segue em linha reta e atravessa os inimigos
           const dx = t.x - tip.x, dy = t.y - tip.y, d = Math.hypot(dx, dy) || 1;
-          G.shots.push({ x:tip.x, y:tip.y, vx:dx / d, vy:dy / d, spd:420, left:G.pw.pierce + 2, done:new Set(), pierce:true });
+          G.shots.push({ x:tip.x, y:tip.y, vx:dx / d, vy:dy / d, spd:420, left:G.pw.pierce + 2, done:new Set(), pierce:true, wait });
         } else {
-          G.shots.push({ x:tip.x, y:tip.y, t, spd:380 });
+          G.shots.push({ x:tip.x, y:tip.y, t, spd:380, wait });
         }
       }
       G.fireT = 1 / st('rate');
@@ -454,6 +464,7 @@ function step(dt){
 
   // projéteis
   for (const s of G.shots) {
+    if (s.wait > 0) { s.wait -= dt; continue; }   // flecha ainda esperando a vez na rajada
     if (s.pierce) {
       const v = s.spd * dt;
       s.x += s.vx * v; s.y += s.vy * v;
@@ -496,13 +507,15 @@ function step(dt){
 
   // tornados
   if (G.pw.storm) {
-    for (let i = 0; i < G.pw.storm; i++) {
-      const a = G.t * 1.6 + i * Math.PI * 2 / G.pw.storm, R = range * 0.7;
-      const tx = Math.cos(a) * R, ty = Math.sin(a) * R;
+    const n = G.pw.storm;
+    G.stormA += stormSpd(n) * dt;
+    for (let i = 0; i < n; i++) {
+      const a = stormAng(i, n);
+      const tx = Math.cos(a) * STORM_R, ty = Math.sin(a) * STORM_R;
       for (const e of G.enemies) {
-        if (Math.hypot(e.x - tx, e.y - ty) < 20 + e.r) {
+        if (Math.hypot(e.x - tx, e.y - ty) < 22 + e.r) {
           e.stormT = (e.stormT || 0) - dt;
-          if (e.stormT <= 0) { e.stormT = 0.35; damage(e, st('dmg') * 0.5); }
+          if (e.stormT <= 0) { e.stormT = 0.35; damage(e, st('dmg') * stormMul(n)); }
         }
       }
     }
@@ -673,8 +686,8 @@ function draw(){
 
   // tornados
   for (let i = 0; i < G.pw.storm; i++) {
-    const a = G.t * 1.6 + i * Math.PI * 2 / G.pw.storm, R = range * 0.7;
-    const tx = Math.cos(a) * R, ty = Math.sin(a) * R;
+    const a = stormAng(i, G.pw.storm);
+    const tx = Math.cos(a) * STORM_R, ty = Math.sin(a) * STORM_R;
     for (let k = 0; k < 5; k++) {
       ctx.strokeStyle = `rgba(190,220,255,${0.5 - k * 0.08})`; ctx.lineWidth = 2;
       ctx.beginPath(); ctx.ellipse(tx, ty - k * 4, 6 + k * 3.5, 3 + k * 1.2, 0, G.t * 8 + k, G.t * 8 + k + 4.5); ctx.stroke();
@@ -887,6 +900,7 @@ function draw(){
   ctx.fillStyle = '#bff3ff';
   ctx.shadowColor = '#57d8ff'; ctx.shadowBlur = 8;
   for (const s of G.shots) {
+    if (s.wait > 0) continue;                      // flecha da rajada que ainda não saiu
     if (s.pierce) {
       // tiro perfurante: risco alongado na direção do voo
       ctx.strokeStyle = '#bff3ff'; ctx.lineWidth = 3; ctx.lineCap = 'round';
