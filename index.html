@@ -77,7 +77,7 @@
   <ul>
     <li>Sobreviva a <span>ondas infinitas</span></li>
     <li>Combine <span>poderes</span> a cada nível</li>
-    <li>Derrote <span>chefões</span> a cada 10 ondas</li>
+    <li>Derrote <span>chefões</span> a cada 30 ondas</li>
   </ul>
   <p class="sub">A torre atira sozinha. Use o ouro para melhorar<br>os atributos nos botões de baixo.</p>
   <button class="big" id="startBtn">DEFENDER!</button>
@@ -182,10 +182,13 @@ let speed = 1;
 let best = +(store.get('torre_best') || 0);
 
 // ---------- ondas ----------
+const BOSS_EVERY = 30;                                     // chefão a cada 30 ondas
+const waveCount = w => 12 + Math.floor((w - 1) / 5) * 5;   // +5 inimigos a cada 5 ondas
 function startWave(){
   G.wave++;
-  const boss = G.wave % 10 === 0;
-  G.toSpawn = boss ? 6 + Math.floor(G.wave / 2) : 6 + G.wave * 2;
+  const boss = G.wave % BOSS_EVERY === 0;
+  // ondas 1-5: 12 inimigos; 6-10: 17; 11-15: 22... (+5 a cada 5 ondas, sem limite)
+  G.toSpawn = waveCount(G.wave) + (boss ? 1 : 0);
   G.bossPending = boss;
   G.spawnT = 0;
   G.texts.push({ x:0, y:-40, txt: boss ? `CHEFÃO! ONDA ${G.wave}` : `ONDA ${G.wave}`, life:1.6, max:1.6, size:22, col: boss ? '#ff4d6a' : '#c9a4ff', big:true });
@@ -202,10 +205,13 @@ function spawn(type){
     tank: { r:14, hp:3.2, spd:20, atk:2,   col:'#ff9d4d', gold:3,  xp:2 },
     boss: { r:26, hp:40,  spd:16, atk:6,   col:'#ff4d6a', gold:40, xp:15 },
   }[type];
-  const hp = hpBase * T.hp;
+  // cada chefão é mais forte que o anterior (1º normal, 2º +60%, 3º +120%...)
+  const bossN = type === 'boss' ? Math.floor(n / BOSS_EVERY) : 1;
+  const bossMul = 1 + (bossN - 1) * 0.6;
+  const hp = hpBase * T.hp * bossMul;
   G.enemies.push({
     type, x: Math.cos(ang) * dist, y: Math.sin(ang) * dist, r: T.r,
-    hp, max: hp, spd: T.spd * (1 + Math.min(n, 60) * 0.008), atk: atkBase * T.atk,
+    hp, max: hp, spd: T.spd * (1 + Math.min(n, 60) * 0.008), atk: atkBase * T.atk * (type === 'boss' ? 1 + (bossN - 1) * 0.3 : 1),
     col: T.col, gold: Math.ceil(T.gold * (1 + n * 0.12)), xp: T.xp,
     slow: 0, slowT: 0, hitT: 0, flash: 0, wob: rnd(0, 6),
   });

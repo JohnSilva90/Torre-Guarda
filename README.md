@@ -16,7 +16,8 @@ A torre fica no centro e **atira sozinha** nos inimigos que chegam de todos os l
 
 - 💰 **Ouro** dos inimigos derrotados compra melhorias: Dano, Cadência, Vida, Regeneração, Alcance e Ouro por abate
 - ⭐ Ao subir de **nível**, escolha 1 entre 3 **poderes**: Tiro Múltiplo, Raio Encadeado, Golpe Crítico, Campo Tóxico, Gelo, Explosivo, Vampirismo, Tornado, Ganância, Tiro Perfurante, Escudo, Meteoro e Dragão
-- 👹 **Chefão** a cada 10 ondas
+- 👹 **Chefão** a cada 30 ondas, cada um mais forte que o anterior
+- 🌊 Ondas infinitas: +5 inimigos a cada 5 ondas
 - ⏩ Velocidade 1x / 2x / 3x e recorde salvo no navegador
 
 ## ▶️ Rodar localmente
