@@ -184,6 +184,8 @@ let best = +(store.get('torre_best') || 0);
 // ---------- ondas ----------
 const BOSS_EVERY = 30;                                     // chefão a cada 30 ondas
 const waveCount = w => 12 + Math.floor((w - 1) / 5) * 5;   // +5 inimigos a cada 5 ondas
+// ataque dos inimigos mais fraco no começo: ondas 1-5 batem 35%, depois sobe até 100% na onda 10
+const atkMul = w => w <= 5 ? 0.35 : Math.min(1, 0.35 + (w - 5) * 0.13);
 function startWave(){
   G.wave++;
   const boss = G.wave % BOSS_EVERY === 0;
@@ -198,7 +200,7 @@ function spawn(type){
   const ang = rnd(0, Math.PI * 2);
   const dist = Math.hypot(W, H) / S / 2 + 20;
   const hpBase = 9 * Math.pow(1.19, n - 1) + n * 2;
-  const atkBase = 3 * Math.pow(1.13, n - 1);
+  const atkBase = 3 * Math.pow(1.13, n - 1) * atkMul(n);
   const T = {
     norm: { r:9,  hp:1,   spd:32, atk:1,   col:'#b07cff', gold:1,  xp:1 },
     fast: { r:7,  hp:0.5, spd:62, atk:0.6, col:'#57d8ff', gold:1,  xp:1 },
