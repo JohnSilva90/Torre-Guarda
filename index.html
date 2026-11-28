@@ -161,7 +161,13 @@ const POW = [
       ? `MESTRE: vira um dragão gigante em chamas que cospe fogo em ${dragonQtd(5)} inimigos ao mesmo tempo.`
       : l === 0 ? 'Invoca um dragãozinho que voa em volta da torre cuspindo fogo em 1 inimigo por vez.'
       : `O dragão cospe fogo em ${dragonQtd(l + 1)} inimigos ao mesmo tempo, com ${Math.round(dragonMul(l + 1) * 100)}% do dano.` },
+  { k:'fire',  ic:'🔥', nome:'Círculo de Fogo', d:l => l + 1 === POW_MAX
+      ? `MESTRE: anel de fogo gigante e vermelho que queima tudo por perto (${Math.round(fireMul(5) * 100)}% do dano a cada 0,4s).`
+      : `Anel de fogo em volta da torre: inimigos dentro dele queimam com ${Math.round(fireMul(l + 1) * 100)}% do dano a cada 0,4s.` },
 ];
+// círculo de fogo: raio cresce a cada estrela; MESTRE fica bem maior e mais forte
+const fireR = l => l >= 5 ? 118 : 62 + l * 10;          // 72, 82, 92, 102 · MESTRE 118
+const fireMul = l => l >= 5 ? 1.3 : 0.25 + l * 0.15;    // 40%, 55%, 70%, 85% · MESTRE 130%
 // estrelas: 1 a 4 estrelas douradas; na 5ª vira estrela vermelha (MESTRE) e para de subir
 const meteorQtd = l => l >= 5 ? 3 : l >= 3 ? 2 : 1;    // 1★ 1 · 2★ 1 · 3★ 2 · 4★ 2 · MESTRE 3
 const meteorMul = l => 2 + l * 1.5;
@@ -196,7 +202,7 @@ function newGame(){
     hp: 100, gold: 0, xp: 0, lvl: 1, wave: 0,
     enemies: [], shots: [], fx: [], texts: [], bolts: [], meteors: [], dshots: [],
     toSpawn: 0, spawnT: 0, waveBreak: 1.5, fireT: 0, auraT: 0,
-    shield: 0, shieldT: 0, meteorT: 2, dragonT: 0,
+    shield: 0, shieldT: 0, meteorT: 2, dragonT: 0, burnT: 0,
     t: 0, over: false, paused: false, choosing: false, kills: 0,
   };
   G.hp = st('hp');
@@ -435,6 +441,16 @@ function step(dt){
     }
   }
 
+  // círculo de fogo
+  if (G.pw.fire) {
+    G.burnT -= dt;
+    if (G.burnT <= 0) {
+      G.burnT = 0.4;
+      const R = fireR(G.pw.fire), dmg = st('dmg') * fireMul(G.pw.fire);
+      for (const e of G.enemies) if (e.hp > 0 && Math.hypot(e.x, e.y) < R + e.r) { damage(e, dmg); e.burn = 0.45; }
+    }
+  }
+
   // tornados
   if (G.pw.storm) {
     for (let i = 0; i < G.pw.storm; i++) {
@@ -593,6 +609,25 @@ function draw(){
     ctx.fillStyle = ag; ctx.beginPath(); ctx.arc(0, 0, R + Math.sin(G.t * 4) * 2, 0, Math.PI * 2); ctx.fill();
   }
 
+  // círculo de fogo: brilho por dentro + labaredas tremulando na borda
+  if (G.pw.fire) {
+    const mestre = G.pw.fire >= POW_MAX, R = fireR(G.pw.fire);
+    const fg = ctx.createRadialGradient(0, 0, R * 0.55, 0, 0, R);
+    fg.addColorStop(0, '#ff6a2a00'); fg.addColorStop(1, mestre ? '#ff3b4f33' : '#ff8a3d26');
+    ctx.fillStyle = fg; ctx.beginPath(); ctx.arc(0, 0, R, 0, Math.PI * 2); ctx.fill();
+    const n = mestre ? 56 : 40;
+    for (let i = 0; i < n; i++) {
+      const a = i / n * Math.PI * 2 + G.t * 0.4;
+      const h = (mestre ? 11 : 8) + Math.sin(G.t * 11 + i * 1.7) * 3 + Math.sin(G.t * 7 + i) * 2;
+      const cx = Math.cos(a) * R, cy = Math.sin(a) * R;
+      for (const [hh, col, w] of [[h, mestre ? '#ff3b4f' : '#ff6a2a', 3.6], [h * 0.6, '#ffd23f', 2]]) {
+        ctx.fillStyle = col; ctx.globalAlpha = 0.85;
+        ctx.beginPath(); ctx.moveTo(cx - w, cy); ctx.quadraticCurveTo(cx - w * 0.3, cy - hh * 0.6, cx, cy - hh); ctx.quadraticCurveTo(cx + w * 0.3, cy - hh * 0.6, cx + w, cy); ctx.closePath(); ctx.fill();
+      }
+    }
+    ctx.globalAlpha = 1;
+  }
+
   // tornados
   for (let i = 0; i < G.pw.storm; i++) {
     const a = G.t * 1.6 + i * Math.PI * 2 / G.pw.storm, R = range * 0.7;
@@ -608,7 +643,8 @@ function draw(){
     const bob = Math.sin(G.t * 8 + e.wob) * 1.2;
     ctx.fillStyle = '#00000055';
     ctx.beginPath(); ctx.ellipse(e.x, e.y + e.r * 0.8, e.r * 0.9, e.r * 0.35, 0, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = e.flash > 0 ? '#ffffff' : e.slow ? '#9fe6ff' : e.col;
+    if (e.burn > 0) e.burn -= 1 / 60;
+    ctx.fillStyle = e.flash > 0 ? '#ffffff' : e.burn > 0 ? '#ffa45c' : e.slow ? '#9fe6ff' : e.col;
     ctx.beginPath(); ctx.arc(e.x, e.y + bob, e.r, 0, Math.PI * 2); ctx.fill();
     // olhos
     const a = Math.atan2(-e.y, -e.x);
