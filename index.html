@@ -48,6 +48,8 @@
   .card b{display:block;font:800 13px Inter;margin-bottom:6px}
   .card p{font:500 11px/1.35 Inter;color:var(--mut);min-height:58px}
   .card .lv{margin-top:8px;color:var(--gold);font:800 11px Inter}
+  .card .master{color:#ff3b4f;font:800 12px Inter;text-shadow:0 0 10px #ff3b4f99}
+  .card.mst{border-color:#ff3b4f;box-shadow:0 0 18px #ff3b4f55}
   .big{background:linear-gradient(180deg,var(--pur),var(--pur2));border:0;color:#fff;font:11px 'Press Start 2P';padding:16px 26px;border-radius:12px;cursor:pointer;margin-top:18px;box-shadow:0 0 24px #a56bff66}
   .sub{color:var(--mut);font:600 13px/1.6 Inter}
   .sub b{color:var(--txt)}
@@ -152,9 +154,23 @@ const POW = [
   { k:'greed', ic:'🪙', nome:'Ganância',       d:l => `${(l + 1) * 10}% de chance de um inimigo soltar ouro triplo.` },
   { k:'pierce',ic:'🗡️', nome:'Tiro Perfurante',d:l => `Tiros atravessam e acertam até ${l + 2} inimigos em linha.` },
   { k:'shield',ic:'🛡️', nome:'Escudo',         d:l => `Escudo absorve dano até ${(l + 1) * 12}% da vida máxima. Recarrega após 3s sem levar dano.` },
-  { k:'meteor',ic:'☄️', nome:'Meteoro',        d:l => `A cada ${meteorCd(l + 1)}s um meteoro cai no meio dos inimigos (${(2 + (l + 1) * 1.5).toFixed(1)}x o dano).` },
-  { k:'dragon',ic:'🐉', nome:'Dragão',         d:l => l === 0 ? 'Invoca um dragãozinho que voa em volta da torre cuspindo fogo nos inimigos.' : `Dragão mais forte: ${Math.round((0.6 + (l + 1) * 0.3) * 100)}% do dano e cospe fogo mais rápido.` },
+  { k:'meteor',ic:'☄️', nome:'Meteoro',        d:l => l + 1 === POW_MAX
+      ? `MESTRE: caem ${meteorQtd(5)} meteoros gigantes de uma vez, em áreas diferentes e maiores (${meteorMul(5).toFixed(1)}x o dano).`
+      : `A cada ${meteorCd(l + 1)}s ${meteorQtd(l + 1) > 1 ? `caem ${meteorQtd(l + 1)} meteoros` : 'cai um meteoro'} no meio dos inimigos (${meteorMul(l + 1).toFixed(1)}x o dano).` },
+  { k:'dragon',ic:'🐉', nome:'Dragão',         d:l => l + 1 === POW_MAX
+      ? `MESTRE: vira um dragão gigante em chamas que cospe fogo em ${dragonQtd(5)} inimigos ao mesmo tempo.`
+      : l === 0 ? 'Invoca um dragãozinho que voa em volta da torre cuspindo fogo em 1 inimigo por vez.'
+      : `O dragão cospe fogo em ${dragonQtd(l + 1)} inimigos ao mesmo tempo, com ${Math.round(dragonMul(l + 1) * 100)}% do dano.` },
 ];
+// estrelas: 1 a 4 estrelas douradas; na 5ª vira estrela vermelha (MESTRE) e para de subir
+const meteorQtd = l => l >= 5 ? 3 : l >= 3 ? 2 : 1;    // 1★ 1 · 2★ 1 · 3★ 2 · 4★ 2 · MESTRE 3
+const meteorMul = l => 2 + l * 1.5;
+const meteorRaio = l => l >= 5 ? 75 : 38 + l * 5;
+const dragonQtd = l => l;                               // 1★ 1 alvo ... MESTRE 5 alvos
+const dragonMul = l => 0.6 + l * 0.3;
+const stars = l => l >= POW_MAX
+  ? '<span class="master">★ MESTRE</span>'
+  : '★'.repeat(l) + '☆'.repeat(POW_MAX - l);
 const meteorCd = l => Math.max(3, 9 - l);          // segundos entre meteoros
 const shieldMax = () => st('hp') * 0.12 * G.pw.shield;
 const DRAGON_R = 62;                               // raio da órbita do dragão
@@ -186,6 +202,8 @@ const BOSS_EVERY = 30;                                     // chefão a cada 30 
 const waveCount = w => 12 + Math.floor((w - 1) / 5) * 5;   // +5 inimigos a cada 5 ondas
 // ataque dos inimigos mais fraco no começo: ondas 1-5 batem 35%, depois sobe até 100% na onda 10
 const atkMul = w => w <= 5 ? 0.35 : Math.min(1, 0.35 + (w - 5) * 0.13);
+// ouro sobe a cada 5 ondas, cada degrau maior que o anterior: 1-5 x1 · 6-10 x1.3 · 11-15 x1.7 · 16-20 x2.2 · 21-25 x2.8...
+const goldMul = w => { const f = Math.floor((w - 1) / 5); return 1 + f * 0.25 + f * f * 0.05; };
 function startWave(){
   G.wave++;
   const boss = G.wave % BOSS_EVERY === 0;
@@ -214,7 +232,7 @@ function spawn(type){
   G.enemies.push({
     type, x: Math.cos(ang) * dist, y: Math.sin(ang) * dist, r: T.r,
     hp, max: hp, spd: T.spd * (1 + Math.min(n, 60) * 0.008), atk: atkBase * T.atk * (type === 'boss' ? 1 + (bossN - 1) * 0.3 : 1),
-    col: T.col, gold: Math.ceil(T.gold * (1 + n * 0.12)), xp: T.xp,
+    col: T.col, gold: Math.ceil(T.gold * (1 + n * 0.12) * goldMul(n)), xp: T.xp,
     slow: 0, slowT: 0, hitT: 0, flash: 0, wob: rnd(0, 6),
   });
 }
@@ -286,8 +304,8 @@ function levelUp(){
   for (const p of opts) {
     const l = G.pw[p.k];
     const c = document.createElement('button');
-    c.className = 'card';
-    c.innerHTML = `<div class="ic">${p.ic}</div><b>${p.nome}</b><p>${p.d(l)}</p><div class="lv">${'★'.repeat(l + 1)}${'☆'.repeat(POW_MAX - l - 1)}</div>`;
+    c.className = 'card' + (l + 1 === POW_MAX ? ' mst' : '');
+    c.innerHTML = `<div class="ic">${p.ic}</div><b>${p.nome}</b><p>${p.d(l)}</p><div class="lv">${stars(l + 1)}</div>`;
     c.onclick = () => { G.pw[p.k]++; if (p.k === 'shield') G.shield = shieldMax(); G.choosing = false; $('levelUp').classList.remove('show'); if (G.xp >= xpNeed()) levelUp(); };
     $('cards').appendChild(c);
   }
@@ -424,17 +442,24 @@ function step(dt){
   if (G.pw.meteor) {
     G.meteorT -= dt;
     if (G.meteorT <= 0) {
-      const R = 38 + G.pw.meteor * 5;
+      const lv = G.pw.meteor, R = meteorRaio(lv), mestre = lv >= POW_MAX;
       const visiveis = G.enemies.filter(e => e.hp > 0 && Math.hypot(e.x, e.y) < range + 70);
-      let alvo = null, melhor = 0;
-      for (const e of visiveis) {
-        let n = 0;
-        for (const o of visiveis) if (Math.hypot(o.x - e.x, o.y - e.y) < R) n++;
-        if (n > melhor) { melhor = n; alvo = e; }
+      // escolhe os grupos mais cheios, um em cada área diferente
+      const escolhidos = [];
+      for (let q = 0; q < meteorQtd(lv); q++) {
+        let alvo = null, melhor = 0;
+        for (const e of visiveis) {
+          if (escolhidos.some(c => Math.hypot(c.x - e.x, c.y - e.y) < R * 1.4)) continue;
+          let n = 0;
+          for (const o of visiveis) if (Math.hypot(o.x - e.x, o.y - e.y) < R) n++;
+          if (n > melhor) { melhor = n; alvo = e; }
+        }
+        if (!alvo) break;
+        escolhidos.push({ x:alvo.x, y:alvo.y });
       }
-      if (alvo) {
-        G.meteors.push({ x:alvo.x, y:alvo.y, R, t:0.7, max:0.7, dmg:st('dmg') * (2 + G.pw.meteor * 1.5) });
-        G.meteorT = meteorCd(G.pw.meteor);
+      if (escolhidos.length) {
+        escolhidos.forEach((c, i) => G.meteors.push({ x:c.x, y:c.y, R, t:0.7 + i * 0.12, max:0.7 + i * 0.12, mestre, dmg:st('dmg') * meteorMul(lv) }));
+        G.meteorT = meteorCd(lv);
       } else G.meteorT = 0.5;
     }
   }
@@ -443,10 +468,11 @@ function step(dt){
     if (m.t <= 0 && !m.done) {
       m.done = true;
       for (const e of G.enemies) if (Math.hypot(e.x - m.x, e.y - m.y) < m.R + e.r) damage(e, m.dmg, true);
-      G.fx.push({ ring:true, x:m.x, y:m.y, R:m.R, life:0.4, max:0.4, col:'#ff8a3d' });
+      G.fx.push({ ring:true, x:m.x, y:m.y, R:m.R, life:0.4, max:0.4, col: m.mestre ? '#ff3b4f' : '#ff8a3d' });
       G.fx.push({ ring:true, x:m.x, y:m.y, R:m.R * 0.6, life:0.3, max:0.3, col:'#ffe08a' });
-      for (let i = 0; i < 18; i++) G.fx.push({ x:m.x, y:m.y, vx:rnd(-140, 140), vy:rnd(-140, 140), life:0.5, max:0.5, col: i % 2 ? '#ff8a3d' : '#ffcc4d', r:rnd(2, 4.5) });
-      G.shake = 0.25;
+      const np = m.mestre ? 30 : 18, sp = m.mestre ? 200 : 140;
+      for (let i = 0; i < np; i++) G.fx.push({ x:m.x, y:m.y, vx:rnd(-sp, sp), vy:rnd(-sp, sp), life:0.55, max:0.55, col: i % 3 === 0 && m.mestre ? '#ff3b4f' : i % 2 ? '#ff8a3d' : '#ffcc4d', r:rnd(2, m.mestre ? 6 : 4.5) });
+      G.shake = m.mestre ? 0.35 : 0.25;
     }
   }
   G.meteors = G.meteors.filter(m => !m.done);
@@ -457,16 +483,21 @@ function step(dt){
     G.drag = { x:Math.cos(a) * DRAGON_R, y:Math.sin(a) * DRAGON_R * 0.8 - 10, a };
     G.dragonT -= dt;
     if (G.dragonT <= 0) {
-      let alvo = null, nd = 150;
-      for (const e of G.enemies) {
-        if (e.hp <= 0) continue;
-        const d = Math.hypot(e.x - G.drag.x, e.y - G.drag.y);
-        if (d < nd) { nd = d; alvo = e; }
-      }
-      if (alvo) {
-        G.dshots.push({ x:G.drag.x, y:G.drag.y, t:alvo, spd:300, dmg:st('dmg') * (0.6 + G.pw.dragon * 0.3) });
-        G.dragonT = Math.max(0.35, 1.1 - G.pw.dragon * 0.12);
+      const lv = G.pw.dragon, mestre = lv >= POW_MAX, alc = mestre ? 190 : 150;
+      // os inimigos mais próximos do dragão, um por estrela (MESTRE: 5)
+      const alvos = G.enemies
+        .filter(e => e.hp > 0 && Math.hypot(e.x - G.drag.x, e.y - G.drag.y) < alc)
+        .sort((p, q) => Math.hypot(p.x - G.drag.x, p.y - G.drag.y) - Math.hypot(q.x - G.drag.x, q.y - G.drag.y))
+        .slice(0, dragonQtd(lv));
+      if (alvos.length) {
+        for (const alvo of alvos) G.dshots.push({ x:G.drag.x, y:G.drag.y, t:alvo, spd:300, mestre, dmg:st('dmg') * dragonMul(lv) });
+        G.dragonT = Math.max(0.35, 1.1 - lv * 0.12);
       } else G.dragonT = 0.2;
+    }
+    // MESTRE: chamas saindo em volta do dragão
+    if (G.pw.dragon >= POW_MAX && Math.random() < 0.7) {
+      const ang = rnd(0, Math.PI * 2), r = rnd(8, 18);
+      G.fx.push({ x:G.drag.x + Math.cos(ang) * r, y:G.drag.y + Math.sin(ang) * r * 0.7, vx:rnd(-12, 12), vy:rnd(-55, -25), life:0.45, max:0.45, col: Math.random() < 0.4 ? '#ffd23f' : Math.random() < 0.5 ? '#ff6a2a' : '#ff3b4f', r:rnd(1.8, 3.6) });
     }
   }
   for (const s of G.dshots) {
@@ -476,8 +507,9 @@ function step(dt){
       s.dead = true;
       damage(s.t, s.dmg);
       // respingo de fogo em volta
-      for (const o of G.enemies) if (o !== s.t && Math.hypot(o.x - s.t.x, o.y - s.t.y) < 22 + o.r) damage(o, s.dmg * 0.4);
-      G.fx.push({ ring:true, x:s.t.x, y:s.t.y, R:22, life:0.2, max:0.2, col:'#ff6a2a' });
+      const sr = s.mestre ? 32 : 22;
+      for (const o of G.enemies) if (o !== s.t && Math.hypot(o.x - s.t.x, o.y - s.t.y) < sr + o.r) damage(o, s.dmg * 0.4);
+      G.fx.push({ ring:true, x:s.t.x, y:s.t.y, R:sr, life:0.2, max:0.2, col: s.mestre ? '#ff3b4f' : '#ff6a2a' });
     } else {
       s.x += dx / d * v; s.y += dy / d * v;
       if (Math.random() < 0.5) G.fx.push({ x:s.x, y:s.y, vx:rnd(-15, 15), vy:rnd(-15, 15), life:0.25, max:0.25, col:'#ff9d4d', r:rnd(1, 2.2) });
@@ -610,29 +642,44 @@ function draw(){
   if (G.pw.dragon && G.drag) {
     const d = G.drag, dir = d.a + Math.PI / 2;           // direção do voo (tangente da órbita)
     const flap = Math.sin(G.t * 14) * 0.6;
-    const sc = 1 + G.pw.dragon * 0.06;
+    const mestre = G.pw.dragon >= POW_MAX;
+    const sc = mestre ? 1.75 : 1 + G.pw.dragon * 0.06;
+    const corpo = mestre ? '#b3122e' : '#e04a32', asa = mestre ? '#ff3b4f' : '#ff7a4d', cauda = mestre ? '#7d0b1f' : '#c23a2a';
     ctx.save();
     ctx.translate(d.x, d.y + Math.sin(G.t * 4) * 2);
+    if (mestre) {
+      // aura de fogo pulsando em volta do dragão transformado
+      const ar = 26 + Math.sin(G.t * 9) * 3;
+      const ag = ctx.createRadialGradient(0, 0, 4, 0, 0, ar);
+      ag.addColorStop(0, '#ffd23f55'); ag.addColorStop(0.55, '#ff6a2a44'); ag.addColorStop(1, '#ff3b4f00');
+      ctx.fillStyle = ag; ctx.beginPath(); ctx.arc(0, 0, ar, 0, Math.PI * 2); ctx.fill();
+      // estrela vermelha em cima
+      ctx.save();
+      ctx.shadowColor = '#ff3b4f'; ctx.shadowBlur = 10;
+      ctx.fillStyle = '#ff3b4f'; ctx.font = '800 13px Inter'; ctx.textAlign = 'center';
+      ctx.fillText('★', 0, -24);
+      ctx.restore();
+    }
     ctx.fillStyle = '#00000044';
     ctx.beginPath(); ctx.ellipse(0, 18, 9 * sc, 3, 0, 0, Math.PI * 2); ctx.fill();
     ctx.rotate(dir); ctx.scale(sc, sc);
     // cauda
-    ctx.strokeStyle = '#c23a2a'; ctx.lineWidth = 3; ctx.lineCap = 'round';
+    ctx.strokeStyle = cauda; ctx.lineWidth = 3; ctx.lineCap = 'round';
     ctx.beginPath(); ctx.moveTo(-6, 0); ctx.quadraticCurveTo(-13, Math.sin(G.t * 6) * 4, -18, 0); ctx.stroke();
     ctx.fillStyle = '#ffb347';
     ctx.beginPath(); ctx.moveTo(-18, 0); ctx.lineTo(-22, -3); ctx.lineTo(-22, 3); ctx.closePath(); ctx.fill();
     // asas
-    ctx.fillStyle = '#ff7a4d';
+    ctx.fillStyle = asa;
     for (const s of [-1, 1]) {
       ctx.beginPath(); ctx.moveTo(-2, 0);
       ctx.lineTo(-6, s * (12 + flap * 6)); ctx.lineTo(4, s * (9 + flap * 5)); ctx.closePath(); ctx.fill();
     }
     // corpo e cabeça
-    ctx.fillStyle = '#e04a32';
+    ctx.fillStyle = corpo;
     ctx.beginPath(); ctx.ellipse(0, 0, 8, 5, 0, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = '#ffd38a';
     ctx.beginPath(); ctx.ellipse(1, 1.5, 5, 2.2, 0, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = '#e04a32';
+    ctx.fillStyle = corpo;
     ctx.beginPath(); ctx.arc(9, 0, 4.2, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = '#ffcc4d';
     for (const s of [-1, 1]) { ctx.beginPath(); ctx.moveTo(8, s * 2.5); ctx.lineTo(5, s * 6); ctx.lineTo(9.5, s * 3.5); ctx.closePath(); ctx.fill(); }
@@ -644,8 +691,9 @@ function draw(){
   // bolas de fogo do dragão
   ctx.shadowColor = '#ff6a2a'; ctx.shadowBlur = 10;
   for (const s of G.dshots) {
-    ctx.fillStyle = '#ff9d4d'; ctx.beginPath(); ctx.arc(s.x, s.y, 3.6, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = '#fff1b0'; ctx.beginPath(); ctx.arc(s.x, s.y, 1.6, 0, Math.PI * 2); ctx.fill();
+    const fr = s.mestre ? 5.2 : 3.6;
+    ctx.fillStyle = s.mestre ? '#ff3b4f' : '#ff9d4d'; ctx.beginPath(); ctx.arc(s.x, s.y, fr, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#fff1b0'; ctx.beginPath(); ctx.arc(s.x, s.y, fr * 0.45, 0, Math.PI * 2); ctx.fill();
   }
   ctx.shadowBlur = 0;
 
@@ -660,11 +708,12 @@ function draw(){
     ctx.fillStyle = `rgba(255,90,60,${0.08 + p * 0.15})`;
     ctx.beginPath(); ctx.arc(m.x, m.y, m.R * p, 0, Math.PI * 2); ctx.fill();
     const mx = m.x + 140 * (1 - p), my = m.y - 260 * (1 - p);
-    ctx.strokeStyle = '#ffb34788'; ctx.lineWidth = 6; ctx.lineCap = 'round';
+    const mr = m.mestre ? 14 : 8;
+    ctx.strokeStyle = m.mestre ? '#ff3b4f99' : '#ffb34788'; ctx.lineWidth = m.mestre ? 10 : 6; ctx.lineCap = 'round';
     ctx.beginPath(); ctx.moveTo(mx + 30, my - 55); ctx.lineTo(mx, my); ctx.stroke();
-    ctx.shadowColor = '#ff6a2a'; ctx.shadowBlur = 18;
-    ctx.fillStyle = '#7a3b22'; ctx.beginPath(); ctx.arc(mx, my, 8, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = '#ff8a3d'; ctx.beginPath(); ctx.arc(mx - 2, my + 2, 4, 0, Math.PI * 2); ctx.fill();
+    ctx.shadowColor = m.mestre ? '#ff3b4f' : '#ff6a2a'; ctx.shadowBlur = m.mestre ? 26 : 18;
+    ctx.fillStyle = m.mestre ? '#5a1420' : '#7a3b22'; ctx.beginPath(); ctx.arc(mx, my, mr, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = m.mestre ? '#ff5a3d' : '#ff8a3d'; ctx.beginPath(); ctx.arc(mx - mr * 0.25, my + mr * 0.25, mr * 0.5, 0, Math.PI * 2); ctx.fill();
     ctx.shadowBlur = 0;
   }
 
