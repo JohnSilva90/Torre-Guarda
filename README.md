@@ -15,7 +15,7 @@ Jogo de **tower defense idle** feito com **HTML, CSS e JavaScript puro** (sem bi
 A torre fica no centro e **atira sozinha** nos inimigos que chegam de todos os lados. Sua missão é sobreviver ao máximo de ondas:
 
 - 💰 **Ouro** dos inimigos derrotados compra melhorias: Dano, Cadência, Vida, Regeneração, Alcance e Ouro por abate
-- ⭐ Ao subir de **nível**, escolha 1 entre 3 **poderes**: Tiro Múltiplo, Raio Encadeado, Golpe Crítico, Campo Tóxico, Gelo, Explosivo, Vampirismo e Tornado
+- ⭐ Ao subir de **nível**, escolha 1 entre 3 **poderes**: Tiro Múltiplo, Raio Encadeado, Golpe Crítico, Campo Tóxico, Gelo, Explosivo, Vampirismo, Tornado, Ganância, Tiro Perfurante, Escudo, Meteoro e Dragão
 - 👹 **Chefão** a cada 10 ondas
 - ⏩ Velocidade 1x / 2x / 3x e recorde salvo no navegador
 

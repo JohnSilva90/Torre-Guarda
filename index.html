@@ -149,7 +149,15 @@ const POW = [
   { k:'boom',  ic:'🔥', nome:'Explosivo',      d:l => `Tiros explodem, causando ${30 + l * 15}% do dano em área.` },
   { k:'vamp',  ic:'🩸', nome:'Vampirismo',     d:l => `Cada abate cura ${(l + 1) * 0.6}% da vida máxima.` },
   { k:'storm', ic:'🌪️', nome:'Tornado',        d:l => `Um tornado gira em volta da torre (${l + 1}x).` },
+  { k:'greed', ic:'🪙', nome:'Ganância',       d:l => `${(l + 1) * 10}% de chance de um inimigo soltar ouro triplo.` },
+  { k:'pierce',ic:'🗡️', nome:'Tiro Perfurante',d:l => `Tiros atravessam e acertam até ${l + 2} inimigos em linha.` },
+  { k:'shield',ic:'🛡️', nome:'Escudo',         d:l => `Escudo absorve dano até ${(l + 1) * 12}% da vida máxima. Recarrega após 3s sem levar dano.` },
+  { k:'meteor',ic:'☄️', nome:'Meteoro',        d:l => `A cada ${meteorCd(l + 1)}s um meteoro cai no meio dos inimigos (${(2 + (l + 1) * 1.5).toFixed(1)}x o dano).` },
+  { k:'dragon',ic:'🐉', nome:'Dragão',         d:l => l === 0 ? 'Invoca um dragãozinho que voa em volta da torre cuspindo fogo nos inimigos.' : `Dragão mais forte: ${Math.round((0.6 + (l + 1) * 0.3) * 100)}% do dano e cospe fogo mais rápido.` },
 ];
+const meteorCd = l => Math.max(3, 9 - l);          // segundos entre meteoros
+const shieldMax = () => st('hp') * 0.12 * G.pw.shield;
+const DRAGON_R = 62;                               // raio da órbita do dragão
 const POW_MAX = 5;
 
 // ---------- estado ----------
@@ -159,8 +167,9 @@ function newGame(){
     up: Object.fromEntries(UPG.map(u => [u.k, 0])),
     pw: Object.fromEntries(POW.map(p => [p.k, 0])),
     hp: 100, gold: 0, xp: 0, lvl: 1, wave: 0,
-    enemies: [], shots: [], fx: [], texts: [], bolts: [],
+    enemies: [], shots: [], fx: [], texts: [], bolts: [], meteors: [], dshots: [],
     toSpawn: 0, spawnT: 0, waveBreak: 1.5, fireT: 0, auraT: 0,
+    shield: 0, shieldT: 0, meteorT: 2, dragonT: 0,
     t: 0, over: false, paused: false, choosing: false, kills: 0,
   };
   G.hp = st('hp');
@@ -218,12 +227,17 @@ function damage(e, amt, crit){
 }
 function kill(e){
   G.kills++;
-  const g = e.gold * st('gold');
+  let g = e.gold * st('gold');
+  const lucky = G.pw.greed && Math.random() < G.pw.greed * 0.1;
+  if (lucky) {
+    g *= 3;
+    for (let i = 0; i < 6; i++) G.fx.push({ x:e.x, y:e.y, vx:rnd(-60, 60), vy:rnd(-110, -30), life:0.6, max:0.6, col:'#ffcc4d', r:rnd(2, 3.5) });
+  }
   G.gold += g;
   G.xp += e.xp;
   if (G.pw.vamp) G.hp = Math.min(st('hp'), G.hp + st('hp') * 0.006 * G.pw.vamp);
   for (let i = 0; i < 8; i++) G.fx.push({ x:e.x, y:e.y, vx:rnd(-80, 80), vy:rnd(-80, 80), life:0.4, max:0.4, col:e.col, r:rnd(1.5, 3.5) });
-  G.texts.push({ x:e.x, y:e.y, txt:'+' + fmt(g), life:0.8, max:0.8, size:9, col:'#ffcc4d', rise:true });
+  G.texts.push({ x:e.x, y:e.y, txt:(lucky ? '💰+' : '+') + fmt(g), life:lucky ? 1.1 : 0.8, max:lucky ? 1.1 : 0.8, size:lucky ? 12 : 9, col:'#ffcc4d', rise:true });
   if (G.xp >= xpNeed()) levelUp();
 }
 function hit(s){
@@ -266,7 +280,7 @@ function levelUp(){
     const c = document.createElement('button');
     c.className = 'card';
     c.innerHTML = `<div class="ic">${p.ic}</div><b>${p.nome}</b><p>${p.d(l)}</p><div class="lv">${'★'.repeat(l + 1)}${'☆'.repeat(POW_MAX - l - 1)}</div>`;
-    c.onclick = () => { G.pw[p.k]++; G.choosing = false; $('levelUp').classList.remove('show'); if (G.xp >= xpNeed()) levelUp(); };
+    c.onclick = () => { G.pw[p.k]++; if (p.k === 'shield') G.shield = shieldMax(); G.choosing = false; $('levelUp').classList.remove('show'); if (G.xp >= xpNeed()) levelUp(); };
     $('cards').appendChild(c);
   }
   $('levelUp').classList.add('show');
@@ -305,9 +319,19 @@ function step(dt){
       e.hitT -= dt;
       if (e.hitT <= 0) {
         e.hitT = 1;
-        G.hp -= e.atk;
-        G.shake = 0.15;
-        G.texts.push({ x:rnd(-10, 10), y:-30, txt:'-' + fmt(e.atk), life:0.6, max:0.6, size:10, col:'#ff4d6a' });
+        let dmg = e.atk;
+        G.shieldT = 0;
+        if (G.pw.shield && G.shield > 0) {
+          const a = Math.min(G.shield, dmg);
+          G.shield -= a; dmg -= a; G.shieldHit = 0.15;
+        }
+        G.hp -= dmg;
+        if (dmg > 0) {
+          G.shake = 0.15;
+          G.texts.push({ x:rnd(-10, 10), y:-30, txt:'-' + fmt(dmg), life:0.6, max:0.6, size:10, col:'#ff4d6a' });
+        } else {
+          G.texts.push({ x:rnd(-10, 10), y:-30, txt:'🛡', life:0.5, max:0.5, size:10, col:'#57d8ff' });
+        }
       }
     }
   }
@@ -319,7 +343,15 @@ function step(dt){
       .sort((a, b) => Math.hypot(a.x, a.y) - Math.hypot(b.x, b.y))
       .slice(0, 1 + G.pw.multi);
     if (alvos.length) {
-      for (const t of alvos) G.shots.push({ x:0, y:-14, t, spd:380 });
+      for (const t of alvos) {
+        if (G.pw.pierce) {
+          // tiro perfurante: segue em linha reta e atravessa os inimigos
+          const dx = t.x, dy = t.y + 14, d = Math.hypot(dx, dy) || 1;
+          G.shots.push({ x:0, y:-14, vx:dx / d, vy:dy / d, spd:420, left:G.pw.pierce + 2, done:new Set(), pierce:true });
+        } else {
+          G.shots.push({ x:0, y:-14, t, spd:380 });
+        }
+      }
       G.fireT = 1 / st('rate');
       G.recoil = 0.08;
     }
@@ -327,6 +359,19 @@ function step(dt){
 
   // projéteis
   for (const s of G.shots) {
+    if (s.pierce) {
+      const v = s.spd * dt;
+      s.x += s.vx * v; s.y += s.vy * v;
+      for (const e of G.enemies) {
+        if (e.hp <= 0 || s.done.has(e)) continue;
+        if (Math.hypot(e.x - s.x, e.y - s.y) < e.r + 3) {
+          s.done.add(e); hit({ t:e });
+          if (--s.left <= 0) { s.dead = true; break; }
+        }
+      }
+      if (Math.hypot(s.x, s.y) > range + 60) s.dead = true;
+      continue;
+    }
     if (s.t.hp <= 0) { s.dead = true; continue; }
     const dx = s.t.x - s.x, dy = s.t.y - s.y, d = Math.hypot(dx, dy);
     const v = s.spd * dt;
@@ -357,6 +402,80 @@ function step(dt){
       }
     }
   }
+
+  // escudo: recarrega depois de 3s sem levar dano
+  if (G.pw.shield) {
+    G.shieldT += dt;
+    const sm = shieldMax();
+    if (G.shieldT > 3) G.shield += sm * 0.35 * dt;
+    G.shield = Math.min(G.shield, sm);
+  }
+  G.shieldHit = Math.max(0, (G.shieldHit || 0) - dt);
+
+  // meteoro: cai onde há mais inimigos juntos
+  if (G.pw.meteor) {
+    G.meteorT -= dt;
+    if (G.meteorT <= 0) {
+      const R = 38 + G.pw.meteor * 5;
+      const visiveis = G.enemies.filter(e => e.hp > 0 && Math.hypot(e.x, e.y) < range + 70);
+      let alvo = null, melhor = 0;
+      for (const e of visiveis) {
+        let n = 0;
+        for (const o of visiveis) if (Math.hypot(o.x - e.x, o.y - e.y) < R) n++;
+        if (n > melhor) { melhor = n; alvo = e; }
+      }
+      if (alvo) {
+        G.meteors.push({ x:alvo.x, y:alvo.y, R, t:0.7, max:0.7, dmg:st('dmg') * (2 + G.pw.meteor * 1.5) });
+        G.meteorT = meteorCd(G.pw.meteor);
+      } else G.meteorT = 0.5;
+    }
+  }
+  for (const m of G.meteors) {
+    m.t -= dt;
+    if (m.t <= 0 && !m.done) {
+      m.done = true;
+      for (const e of G.enemies) if (Math.hypot(e.x - m.x, e.y - m.y) < m.R + e.r) damage(e, m.dmg, true);
+      G.fx.push({ ring:true, x:m.x, y:m.y, R:m.R, life:0.4, max:0.4, col:'#ff8a3d' });
+      G.fx.push({ ring:true, x:m.x, y:m.y, R:m.R * 0.6, life:0.3, max:0.3, col:'#ffe08a' });
+      for (let i = 0; i < 18; i++) G.fx.push({ x:m.x, y:m.y, vx:rnd(-140, 140), vy:rnd(-140, 140), life:0.5, max:0.5, col: i % 2 ? '#ff8a3d' : '#ffcc4d', r:rnd(2, 4.5) });
+      G.shake = 0.25;
+    }
+  }
+  G.meteors = G.meteors.filter(m => !m.done);
+
+  // dragão: voa em volta da torre e cospe bolas de fogo
+  if (G.pw.dragon) {
+    const a = G.t * 1.1;
+    G.drag = { x:Math.cos(a) * DRAGON_R, y:Math.sin(a) * DRAGON_R * 0.8 - 10, a };
+    G.dragonT -= dt;
+    if (G.dragonT <= 0) {
+      let alvo = null, nd = 150;
+      for (const e of G.enemies) {
+        if (e.hp <= 0) continue;
+        const d = Math.hypot(e.x - G.drag.x, e.y - G.drag.y);
+        if (d < nd) { nd = d; alvo = e; }
+      }
+      if (alvo) {
+        G.dshots.push({ x:G.drag.x, y:G.drag.y, t:alvo, spd:300, dmg:st('dmg') * (0.6 + G.pw.dragon * 0.3) });
+        G.dragonT = Math.max(0.35, 1.1 - G.pw.dragon * 0.12);
+      } else G.dragonT = 0.2;
+    }
+  }
+  for (const s of G.dshots) {
+    if (s.t.hp <= 0) { s.dead = true; continue; }
+    const dx = s.t.x - s.x, dy = s.t.y - s.y, d = Math.hypot(dx, dy), v = s.spd * dt;
+    if (d <= v + s.t.r) {
+      s.dead = true;
+      damage(s.t, s.dmg);
+      // respingo de fogo em volta
+      for (const o of G.enemies) if (o !== s.t && Math.hypot(o.x - s.t.x, o.y - s.t.y) < 22 + o.r) damage(o, s.dmg * 0.4);
+      G.fx.push({ ring:true, x:s.t.x, y:s.t.y, R:22, life:0.2, max:0.2, col:'#ff6a2a' });
+    } else {
+      s.x += dx / d * v; s.y += dy / d * v;
+      if (Math.random() < 0.5) G.fx.push({ x:s.x, y:s.y, vx:rnd(-15, 15), vy:rnd(-15, 15), life:0.25, max:0.25, col:'#ff9d4d', r:rnd(1, 2.2) });
+    }
+  }
+  G.dshots = G.dshots.filter(s => !s.dead);
 
   G.enemies = G.enemies.filter(e => e.hp > 0);
   G.shots = G.shots.filter(s => !s.dead);
@@ -464,10 +583,93 @@ function draw(){
   ctx.beginPath(); ctx.arc(0, -4 + rc, 5, 0, Math.PI * 2); ctx.fill();
   ctx.shadowBlur = 0;
 
+  // escudo
+  if (G.pw.shield && G.shield > 0) {
+    const f = G.shield / shieldMax();
+    const pulse = Math.sin(G.t * 3) * 1.5;
+    ctx.save();
+    ctx.globalAlpha = 0.25 + f * 0.45 + (G.shieldHit ? 0.3 : 0);
+    const sg = ctx.createRadialGradient(0, -2, 10, 0, -2, 34 + pulse);
+    sg.addColorStop(0, '#57d8ff00'); sg.addColorStop(0.75, '#57d8ff33'); sg.addColorStop(1, '#9feaffcc');
+    ctx.fillStyle = sg;
+    ctx.beginPath(); ctx.arc(0, -2, 34 + pulse, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = G.shieldHit ? '#ffffff' : '#9feaff'; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.arc(0, -2, 34 + pulse, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * f); ctx.stroke();
+    ctx.restore();
+  }
+
+  // dragão
+  if (G.pw.dragon && G.drag) {
+    const d = G.drag, dir = d.a + Math.PI / 2;           // direção do voo (tangente da órbita)
+    const flap = Math.sin(G.t * 14) * 0.6;
+    const sc = 1 + G.pw.dragon * 0.06;
+    ctx.save();
+    ctx.translate(d.x, d.y + Math.sin(G.t * 4) * 2);
+    ctx.fillStyle = '#00000044';
+    ctx.beginPath(); ctx.ellipse(0, 18, 9 * sc, 3, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.rotate(dir); ctx.scale(sc, sc);
+    // cauda
+    ctx.strokeStyle = '#c23a2a'; ctx.lineWidth = 3; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(-6, 0); ctx.quadraticCurveTo(-13, Math.sin(G.t * 6) * 4, -18, 0); ctx.stroke();
+    ctx.fillStyle = '#ffb347';
+    ctx.beginPath(); ctx.moveTo(-18, 0); ctx.lineTo(-22, -3); ctx.lineTo(-22, 3); ctx.closePath(); ctx.fill();
+    // asas
+    ctx.fillStyle = '#ff7a4d';
+    for (const s of [-1, 1]) {
+      ctx.beginPath(); ctx.moveTo(-2, 0);
+      ctx.lineTo(-6, s * (12 + flap * 6)); ctx.lineTo(4, s * (9 + flap * 5)); ctx.closePath(); ctx.fill();
+    }
+    // corpo e cabeça
+    ctx.fillStyle = '#e04a32';
+    ctx.beginPath(); ctx.ellipse(0, 0, 8, 5, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#ffd38a';
+    ctx.beginPath(); ctx.ellipse(1, 1.5, 5, 2.2, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#e04a32';
+    ctx.beginPath(); ctx.arc(9, 0, 4.2, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#ffcc4d';
+    for (const s of [-1, 1]) { ctx.beginPath(); ctx.moveTo(8, s * 2.5); ctx.lineTo(5, s * 6); ctx.lineTo(9.5, s * 3.5); ctx.closePath(); ctx.fill(); }
+    ctx.fillStyle = '#1a0f25';
+    for (const s of [-1, 1]) { ctx.beginPath(); ctx.arc(10.5, s * 1.8, 0.9, 0, Math.PI * 2); ctx.fill(); }
+    ctx.restore();
+  }
+
+  // bolas de fogo do dragão
+  ctx.shadowColor = '#ff6a2a'; ctx.shadowBlur = 10;
+  for (const s of G.dshots) {
+    ctx.fillStyle = '#ff9d4d'; ctx.beginPath(); ctx.arc(s.x, s.y, 3.6, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#fff1b0'; ctx.beginPath(); ctx.arc(s.x, s.y, 1.6, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.shadowBlur = 0;
+
+  // meteoros: marca no chão + pedra caindo
+  for (const m of G.meteors) {
+    const p = 1 - m.t / m.max;                       // 0 → 1 até o impacto
+    ctx.save();
+    ctx.setLineDash([5, 5]); ctx.lineDashOffset = -G.t * 20;
+    ctx.strokeStyle = `rgba(255,90,60,${0.4 + p * 0.5})`; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(m.x, m.y, m.R, 0, Math.PI * 2); ctx.stroke();
+    ctx.restore();
+    ctx.fillStyle = `rgba(255,90,60,${0.08 + p * 0.15})`;
+    ctx.beginPath(); ctx.arc(m.x, m.y, m.R * p, 0, Math.PI * 2); ctx.fill();
+    const mx = m.x + 140 * (1 - p), my = m.y - 260 * (1 - p);
+    ctx.strokeStyle = '#ffb34788'; ctx.lineWidth = 6; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(mx + 30, my - 55); ctx.lineTo(mx, my); ctx.stroke();
+    ctx.shadowColor = '#ff6a2a'; ctx.shadowBlur = 18;
+    ctx.fillStyle = '#7a3b22'; ctx.beginPath(); ctx.arc(mx, my, 8, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#ff8a3d'; ctx.beginPath(); ctx.arc(mx - 2, my + 2, 4, 0, Math.PI * 2); ctx.fill();
+    ctx.shadowBlur = 0;
+  }
+
   // projéteis
   ctx.fillStyle = '#ffe9a8';
   ctx.shadowColor = '#ffcc4d'; ctx.shadowBlur = 8;
-  for (const s of G.shots) { ctx.beginPath(); ctx.arc(s.x, s.y, 3, 0, Math.PI * 2); ctx.fill(); }
+  for (const s of G.shots) {
+    if (s.pierce) {
+      // tiro perfurante: risco alongado na direção do voo
+      ctx.strokeStyle = '#ffe9a8'; ctx.lineWidth = 3; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(s.x - s.vx * 12, s.y - s.vy * 12); ctx.lineTo(s.x, s.y); ctx.stroke();
+    } else { ctx.beginPath(); ctx.arc(s.x, s.y, 3, 0, Math.PI * 2); ctx.fill(); }
+  }
   ctx.shadowBlur = 0;
 
   // raios
@@ -534,7 +736,7 @@ function buy(u){
 function updateHud(){
   const maxHp = st('hp');
   $('hpBar').querySelector('i').style.width = Math.max(0, G.hp / maxHp * 100) + '%';
-  $('hpBar').querySelector('span').textContent = `${fmt(Math.max(0, G.hp))} / ${fmt(maxHp)}`;
+  $('hpBar').querySelector('span').textContent = `${fmt(Math.max(0, G.hp))} / ${fmt(maxHp)}` + (G.pw.shield ? `  🛡 ${fmt(G.shield)}` : '');
   $('xpBar').querySelector('i').style.width = Math.min(100, G.xp / xpNeed() * 100) + '%';
   $('xpBar').querySelector('span').textContent = `XP ${G.xp} / ${xpNeed()}`;
   $('gold').textContent = '💰 ' + fmt(G.gold);
