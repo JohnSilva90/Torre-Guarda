@@ -152,7 +152,7 @@ const POW = [
   { k:'boom',  ic:'🔥', nome:'Explosivo',      d:l => `Tiros explodem, causando ${30 + l * 15}% do dano em área.` },
   { k:'vamp',  ic:'🩸', nome:'Vampirismo',     d:l => `Cada abate cura ${vampAbate(l + 1).toFixed(2).replace('.', ',')}% da vida máxima e cada tiro rouba ${vampTiro(l + 1).toFixed(1).replace('.', ',')}% do dano causado.` },
   { k:'storm', ic:'🌪️', nome:'Tornado',        d:l => `Um tornado gira em volta da torre (${l + 1}x).` },
-  { k:'greed', ic:'🪙', nome:'Ganância',       d:l => `${(l + 1) * 10}% de chance de um inimigo soltar ouro triplo.` },
+  { k:'greed', ic:'🪙', nome:'Ganância',       semMestre:true, d:l => `Todo inimigo derrotado dá +${(l + 1) * 10}% de ouro.` },
   { k:'pierce',ic:'🗡️', nome:'Tiro Perfurante',d:l => `Tiros atravessam e acertam até ${l + 2} inimigos em linha.` },
   { k:'shield',ic:'🛡️', nome:'Escudo',         d:l => `Escudo absorve dano até ${(l + 1) * 12}% da vida máxima. Recarrega após 3s sem levar dano.` },
   { k:'meteor',ic:'☄️', nome:'Meteoro',        d:l => l + 1 === POW_MAX
@@ -175,7 +175,8 @@ const meteorMul = l => 2 + l * 1.5;
 const meteorRaio = l => l >= 5 ? 75 : 38 + l * 5;
 const dragonQtd = l => l;                               // 1★ 1 alvo ... MESTRE 5 alvos
 const dragonMul = l => 0.6 + l * 0.3;
-const stars = l => l >= POW_MAX
+// poderes com semMestre (Ganância) mostram 5 estrelas douradas normais no nível máximo
+const stars = (l, p) => l >= POW_MAX && !(p && p.semMestre)
   ? '<span class="master">★ MESTRE</span>'
   : '★'.repeat(l) + '☆'.repeat(POW_MAX - l);
 const meteorCd = l => Math.max(3, 9 - l);          // segundos entre meteoros
@@ -272,16 +273,13 @@ function damage(e, amt, crit){
 function kill(e){
   G.kills++;
   let g = e.gold * st('gold');
-  const lucky = G.pw.greed && Math.random() < G.pw.greed * 0.1;
-  if (lucky) {
-    g *= 3;
-    for (let i = 0; i < 6; i++) G.fx.push({ x:e.x, y:e.y, vx:rnd(-60, 60), vy:rnd(-110, -30), life:0.6, max:0.6, col:'#ffcc4d', r:rnd(2, 3.5) });
-  }
+  // ganância: +10% de ouro garantido por estrela (1★ +10% ... 5★ +50%)
+  if (G.pw.greed) g *= 1 + G.pw.greed * 0.1;
   G.gold += g;
   G.xp += e.xp;
   if (G.pw.vamp) G.hp = Math.min(st('hp'), G.hp + st('hp') * vampAbate(G.pw.vamp) / 100);
   for (let i = 0; i < 8; i++) G.fx.push({ x:e.x, y:e.y, vx:rnd(-80, 80), vy:rnd(-80, 80), life:0.4, max:0.4, col:e.col, r:rnd(1.5, 3.5) });
-  G.texts.push({ x:e.x, y:e.y, txt:(lucky ? '💰+' : '+') + fmt(g), life:lucky ? 1.1 : 0.8, max:lucky ? 1.1 : 0.8, size:lucky ? 12 : 9, col:'#ffcc4d', rise:true });
+  G.texts.push({ x:e.x, y:e.y, txt:'+' + fmt(g), life:0.8, max:0.8, size:9, col:'#ffcc4d', rise:true });
   if (e.type === 'boss') G.bossReward = true;   // recompensa do chefão: 2 escolhas especiais
   if (!G.choosing) nextChoice();
 }
@@ -329,8 +327,8 @@ function levelUp(){
   for (const p of opts) {
     const l = G.pw[p.k];
     const c = document.createElement('button');
-    c.className = 'card' + (l + 1 === POW_MAX ? ' mst' : '');
-    c.innerHTML = `<div class="ic">${p.ic}</div><b>${p.nome}</b><p>${p.d(l)}</p><div class="lv">${stars(l + 1)}</div>`;
+    c.className = 'card' + (l + 1 === POW_MAX && !p.semMestre ? ' mst' : '');
+    c.innerHTML = `<div class="ic">${p.ic}</div><b>${p.nome}</b><p>${p.d(l)}</p><div class="lv">${stars(l + 1, p)}</div>`;
     c.onclick = () => { G.pw[p.k]++; if (p.k === 'shield') G.shield = shieldMax(); G.choosing = false; $('levelUp').classList.remove('show'); nextChoice(); };
     $('cards').appendChild(c);
   }
@@ -355,19 +353,20 @@ function bossReward(etapa){
   $('choiceTtl').textContent = 'RECOMPENSA DO CHEFÃO';
   $('choiceSub').style.display = 'block';
   $('choiceSub').innerHTML = etapa === 1
-    ? '<b>Escolha 1/2:</b> este poder vira <b style="color:#ff3b4f">MESTRE</b> na hora'
+    ? '<b>Escolha 1/2:</b> este poder vai direto para o <b style="color:#ff3b4f">nível máximo</b>'
     : '<b>Escolha 2/2:</b> este poder sobe <b>+1 estrela</b>';
   $('cards').innerHTML = '';
   for (const p of opts) {
     const l = G.pw[p.k];
     const novo = etapa === 1 ? POW_MAX : l + 1;
     const c = document.createElement('button');
-    c.className = 'card' + (novo === POW_MAX ? ' mst' : '');
-    c.innerHTML = `<div class="ic">${p.ic}</div><b>${p.nome}</b><p>${p.d(novo - 1)}</p><div class="lv">${l ? stars(l) + '<br>⬇<br>' : ''}${stars(novo)}</div>`;
+    const mestre = novo === POW_MAX && !p.semMestre;
+    c.className = 'card' + (mestre ? ' mst' : '');
+    c.innerHTML = `<div class="ic">${p.ic}</div><b>${p.nome}</b><p>${p.d(novo - 1)}</p><div class="lv">${l ? stars(l, p) + '<br>⬇<br>' : ''}${stars(novo, p)}</div>`;
     c.onclick = () => {
       G.pw[p.k] = novo;
       if (p.k === 'shield') G.shield = shieldMax();
-      G.texts.push({ x:0, y:-60, txt:`${p.ic} ${p.nome} ${novo === POW_MAX ? 'MESTRE!' : novo + '★'}`, life:1.6, max:1.6, size:14, col: novo === POW_MAX ? '#ff3b4f' : '#ffcc4d', big:true });
+      G.texts.push({ x:0, y:-60, txt:`${p.ic} ${p.nome} ${mestre ? 'MESTRE!' : novo + '★'}`, life:1.6, max:1.6, size:14, col: mestre ? '#ff3b4f' : '#ffcc4d', big:true });
       G.choosing = false;
       $('levelUp').classList.remove('show');
       if (etapa === 1) bossReward(2); else nextChoice();
