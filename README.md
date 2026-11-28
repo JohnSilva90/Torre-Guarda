@@ -19,6 +19,7 @@ A torre fica no centro e **atira sozinha** nos inimigos que chegam de todos os l
 - 🌟 Cada poder sobe de 1 a 4 estrelas e, na 5ª, vira **MESTRE** (estrela vermelha). Ex.: o Dragão vira um dragão gigante em chamas e o Meteoro faz cair 3 meteoros de uma vez
 - 💰 O ouro de cada inimigo aumenta a cada 5 ondas
 - 👹 **Chefão** a cada 30 ondas, cada um mais forte que o anterior
+- 🎁 **Recompensa do chefão**: ao derrotá-lo, faça 2 escolhas seguidas: um poder que você já tem vira **MESTRE** na hora e outro sobe +1 estrela
 - 🌊 Ondas infinitas: +5 inimigos a cada 5 ondas
 - ⏩ Velocidade 1x / 2x / 3x e recorde salvo no navegador
 

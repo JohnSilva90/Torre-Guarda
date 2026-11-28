@@ -41,7 +41,7 @@
   .modal.show{display:flex}
   .box{width:100%;max-width:480px;text-align:center}
   .ttl{font:16px 'Press Start 2P';color:var(--pur);margin-bottom:16px;text-shadow:0 0 18px #a56bff88}
-  #cards{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+  #cards{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;max-height:72vh;overflow-y:auto}
   .card{background:linear-gradient(180deg,#2a2040,#1a1426);border:2px solid #4a3a6a;border-radius:14px;padding:12px 8px;cursor:pointer;color:var(--txt)}
   .card:hover{border-color:var(--pur)}
   .card .ic{font-size:30px;margin:4px 0 8px}
@@ -86,7 +86,8 @@
 </div></div>
 
 <div class="modal" id="levelUp"><div class="box">
-  <div class="ttl">ESCOLHA UM PODER</div>
+  <div class="ttl" id="choiceTtl">ESCOLHA UM PODER</div>
+  <p class="sub" id="choiceSub" style="display:none;margin:-6px 0 14px"></p>
   <div id="cards"></div>
 </div></div>
 
@@ -281,7 +282,8 @@ function kill(e){
   if (G.pw.vamp) G.hp = Math.min(st('hp'), G.hp + st('hp') * vampAbate(G.pw.vamp) / 100);
   for (let i = 0; i < 8; i++) G.fx.push({ x:e.x, y:e.y, vx:rnd(-80, 80), vy:rnd(-80, 80), life:0.4, max:0.4, col:e.col, r:rnd(1.5, 3.5) });
   G.texts.push({ x:e.x, y:e.y, txt:(lucky ? '💰+' : '+') + fmt(g), life:lucky ? 1.1 : 0.8, max:lucky ? 1.1 : 0.8, size:lucky ? 12 : 9, col:'#ffcc4d', rise:true });
-  if (G.xp >= xpNeed()) levelUp();
+  if (e.type === 'boss') G.bossReward = true;   // recompensa do chefão: 2 escolhas especiais
+  if (!G.choosing) nextChoice();
 }
 function hit(s){
   const e = s.t;
@@ -321,13 +323,55 @@ function levelUp(){
   const opts = POW.filter(p => G.pw[p.k] < POW_MAX).sort(() => Math.random() - 0.5).slice(0, 3);
   if (!opts.length) return;
   G.choosing = true;
+  $('choiceTtl').textContent = 'ESCOLHA UM PODER';
+  $('choiceSub').style.display = 'none';
   $('cards').innerHTML = '';
   for (const p of opts) {
     const l = G.pw[p.k];
     const c = document.createElement('button');
     c.className = 'card' + (l + 1 === POW_MAX ? ' mst' : '');
     c.innerHTML = `<div class="ic">${p.ic}</div><b>${p.nome}</b><p>${p.d(l)}</p><div class="lv">${stars(l + 1)}</div>`;
-    c.onclick = () => { G.pw[p.k]++; if (p.k === 'shield') G.shield = shieldMax(); G.choosing = false; $('levelUp').classList.remove('show'); if (G.xp >= xpNeed()) levelUp(); };
+    c.onclick = () => { G.pw[p.k]++; if (p.k === 'shield') G.shield = shieldMax(); G.choosing = false; $('levelUp').classList.remove('show'); nextChoice(); };
+    $('cards').appendChild(c);
+  }
+  $('levelUp').classList.add('show');
+}
+
+// abre a próxima escolha pendente: primeiro a recompensa do chefão, depois as subidas de nível
+function nextChoice(){
+  if (G.bossReward) { G.bossReward = false; bossReward(1); return; }
+  if (G.xp >= xpNeed()) levelUp();
+}
+
+// ---------- recompensa do chefão ----------
+// ao derrotar um chefão (onda 30, 60, 90...) o jogador faz 2 escolhas seguidas:
+//  1ª: um poder que já tem vira MESTRE na hora (ex.: 3★ -> ★ MESTRE vermelho)
+//  2ª: outro poder sobe +1 estrela (ex.: 3★ -> 4★)
+function bossReward(etapa){
+  let opts = POW.filter(p => G.pw[p.k] > 0 && G.pw[p.k] < POW_MAX);   // poderes que o jogador já tem
+  if (!opts.length) opts = POW.filter(p => G.pw[p.k] < POW_MAX);       // sem nenhum: pode escolher qualquer um
+  if (!opts.length) { nextChoice(); return; }                          // tudo já é MESTRE
+  G.choosing = true;
+  $('choiceTtl').textContent = 'RECOMPENSA DO CHEFÃO';
+  $('choiceSub').style.display = 'block';
+  $('choiceSub').innerHTML = etapa === 1
+    ? '<b>Escolha 1/2:</b> este poder vira <b style="color:#ff3b4f">MESTRE</b> na hora'
+    : '<b>Escolha 2/2:</b> este poder sobe <b>+1 estrela</b>';
+  $('cards').innerHTML = '';
+  for (const p of opts) {
+    const l = G.pw[p.k];
+    const novo = etapa === 1 ? POW_MAX : l + 1;
+    const c = document.createElement('button');
+    c.className = 'card' + (novo === POW_MAX ? ' mst' : '');
+    c.innerHTML = `<div class="ic">${p.ic}</div><b>${p.nome}</b><p>${p.d(novo - 1)}</p><div class="lv">${l ? stars(l) + '<br>⬇<br>' : ''}${stars(novo)}</div>`;
+    c.onclick = () => {
+      G.pw[p.k] = novo;
+      if (p.k === 'shield') G.shield = shieldMax();
+      G.texts.push({ x:0, y:-60, txt:`${p.ic} ${p.nome} ${novo === POW_MAX ? 'MESTRE!' : novo + '★'}`, life:1.6, max:1.6, size:14, col: novo === POW_MAX ? '#ff3b4f' : '#ffcc4d', big:true });
+      G.choosing = false;
+      $('levelUp').classList.remove('show');
+      if (etapa === 1) bossReward(2); else nextChoice();
+    };
     $('cards').appendChild(c);
   }
   $('levelUp').classList.add('show');
