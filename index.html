@@ -200,7 +200,7 @@ function newGame(){
   refreshUps(); updateHud();
 }
 const st = k => UPG.find(u => u.k === k).val(G.up[k]);
-const xpNeed = () => Math.round(8 * Math.pow(1.28, G.lvl - 1));
+const xpNeed = () => Math.round(8 * Math.pow(1.22, G.lvl - 1));   // ~nível 16-17 na onda 30
 
 let speed = 1;
 let best = +(store.get('torre_best') || 0);
@@ -231,7 +231,7 @@ function spawn(type){
     norm: { r:9,  hp:1,   spd:32, atk:1,   col:'#b07cff', gold:1,  xp:1 },
     fast: { r:7,  hp:0.5, spd:62, atk:0.6, col:'#57d8ff', gold:1,  xp:1 },
     tank: { r:14, hp:3.2, spd:20, atk:2,   col:'#ff9d4d', gold:3,  xp:2 },
-    boss: { r:26, hp:40,  spd:16, atk:6,   col:'#ff4d6a', gold:40, xp:15 },
+    boss: { r:26, hp:28,  spd:16, atk:2,   col:'#ff4d6a', gold:40, xp:15 },   // golpe = 2x um inimigo comum
   }[type];
   // cada chefão é mais forte que o anterior (1º normal, 2º +60%, 3º +120%...)
   const bossN = type === 'boss' ? Math.floor(n / BOSS_EVERY) : 1;
