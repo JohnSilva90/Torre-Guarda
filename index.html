@@ -149,7 +149,7 @@ const POW = [
   { k:'aura',  ic:'☣️', nome:'Campo Tóxico',   d:l => `Veneno em volta da torre: ${(l + 1) * 25}% do dano por segundo.` },
   { k:'frost', ic:'❄️', nome:'Gelo',           d:l => `Tiros deixam inimigos ${(l + 1) * 12}% mais lentos.` },
   { k:'boom',  ic:'🔥', nome:'Explosivo',      d:l => `Tiros explodem, causando ${30 + l * 15}% do dano em área.` },
-  { k:'vamp',  ic:'🩸', nome:'Vampirismo',     d:l => `Cada abate cura ${(l + 1) * 0.6}% da vida máxima.` },
+  { k:'vamp',  ic:'🩸', nome:'Vampirismo',     d:l => `Cada abate cura ${vampAbate(l + 1).toFixed(2).replace('.', ',')}% da vida máxima e cada tiro rouba ${vampTiro(l + 1).toFixed(1).replace('.', ',')}% do dano causado.` },
   { k:'storm', ic:'🌪️', nome:'Tornado',        d:l => `Um tornado gira em volta da torre (${l + 1}x).` },
   { k:'greed', ic:'🪙', nome:'Ganância',       d:l => `${(l + 1) * 10}% de chance de um inimigo soltar ouro triplo.` },
   { k:'pierce',ic:'🗡️', nome:'Tiro Perfurante',d:l => `Tiros atravessam e acertam até ${l + 2} inimigos em linha.` },
@@ -172,6 +172,9 @@ const stars = l => l >= POW_MAX
   ? '<span class="master">★ MESTRE</span>'
   : '★'.repeat(l) + '☆'.repeat(POW_MAX - l);
 const meteorCd = l => Math.max(3, 9 - l);          // segundos entre meteoros
+// vampirismo: cura por abate (até 1,2% da vida máx.) + roubo de vida por tiro (até 5% do dano, limitado a 0,8% da vida máx. por tiro)
+const vampAbate = l => l * 0.24;
+const vampTiro = l => l * 1;
 const shieldMax = () => st('hp') * 0.12 * G.pw.shield;
 const DRAGON_R = 62;                               // raio da órbita do dragão
 // ponta do cajado do mago: em repouso aponta para cima; ao lançar, inclina na direção do alvo
@@ -269,7 +272,7 @@ function kill(e){
   }
   G.gold += g;
   G.xp += e.xp;
-  if (G.pw.vamp) G.hp = Math.min(st('hp'), G.hp + st('hp') * 0.006 * G.pw.vamp);
+  if (G.pw.vamp) G.hp = Math.min(st('hp'), G.hp + st('hp') * vampAbate(G.pw.vamp) / 100);
   for (let i = 0; i < 8; i++) G.fx.push({ x:e.x, y:e.y, vx:rnd(-80, 80), vy:rnd(-80, 80), life:0.4, max:0.4, col:e.col, r:rnd(1.5, 3.5) });
   G.texts.push({ x:e.x, y:e.y, txt:(lucky ? '💰+' : '+') + fmt(g), life:lucky ? 1.1 : 0.8, max:lucky ? 1.1 : 0.8, size:lucky ? 12 : 9, col:'#ffcc4d', rise:true });
   if (G.xp >= xpNeed()) levelUp();
@@ -280,6 +283,10 @@ function hit(s){
   const crit = G.pw.crit && Math.random() < G.pw.crit * 0.1;
   if (crit) dmg *= 3;
   damage(e, dmg, crit);
+  if (G.pw.vamp) {
+    const maxHp = st('hp');
+    G.hp = Math.min(maxHp, G.hp + Math.min(dmg * vampTiro(G.pw.vamp) / 100, maxHp * 0.008));
+  }
   if (G.pw.frost) { e.slow = Math.min(0.75, G.pw.frost * 0.12); e.slowT = 1.6; }
   if (G.pw.boom) {
     const R = 28 + G.pw.boom * 4;
