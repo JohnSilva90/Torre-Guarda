@@ -174,6 +174,14 @@ const stars = l => l >= POW_MAX
 const meteorCd = l => Math.max(3, 9 - l);          // segundos entre meteoros
 const shieldMax = () => st('hp') * 0.12 * G.pw.shield;
 const DRAGON_R = 62;                               // raio da órbita do dragão
+// ponta do cajado do mago: em repouso aponta para cima; ao lançar, inclina na direção do alvo
+function mageTip(){
+  const f = G.face || 1, hx = f * 4, hy = -31 + Math.sin(G.t * 3) * 0.6;
+  const idle = -Math.PI / 2 + f * 0.35;
+  let ang = idle;
+  if (G.castT > 0) { const d = Math.atan2(Math.sin(G.aim - idle), Math.cos(G.aim - idle)); ang = idle + d * 0.45; }
+  return { x: hx + Math.cos(ang) * 12, y: hy + Math.sin(ang) * 12 };
+}
 const POW_MAX = 5;
 
 // ---------- estado ----------
@@ -369,13 +377,18 @@ function step(dt){
       .sort((a, b) => Math.hypot(a.x, a.y) - Math.hypot(b.x, b.y))
       .slice(0, 1 + G.pw.multi);
     if (alvos.length) {
+      const t0 = alvos[0];
+      G.face = t0.x >= 0 ? 1 : -1;
+      G.aim = Math.atan2(t0.y + 31, t0.x - G.face * 4);
+      G.castT = 0.22;
+      const tip = mageTip();
       for (const t of alvos) {
         if (G.pw.pierce) {
           // tiro perfurante: segue em linha reta e atravessa os inimigos
-          const dx = t.x, dy = t.y + 14, d = Math.hypot(dx, dy) || 1;
-          G.shots.push({ x:0, y:-14, vx:dx / d, vy:dy / d, spd:420, left:G.pw.pierce + 2, done:new Set(), pierce:true });
+          const dx = t.x - tip.x, dy = t.y - tip.y, d = Math.hypot(dx, dy) || 1;
+          G.shots.push({ x:tip.x, y:tip.y, vx:dx / d, vy:dy / d, spd:420, left:G.pw.pierce + 2, done:new Set(), pierce:true });
         } else {
-          G.shots.push({ x:0, y:-14, t, spd:380 });
+          G.shots.push({ x:tip.x, y:tip.y, t, spd:380 });
         }
       }
       G.fireT = 1 / st('rate');
@@ -527,6 +540,7 @@ function step(dt){
   G.bolts = G.bolts.filter(b => b.life > 0);
   G.shake = Math.max(0, (G.shake || 0) - dt);
   G.recoil = Math.max(0, (G.recoil || 0) - dt);
+  G.castT = Math.max(0, (G.castT || 0) - dt);
 
   if (G.hp <= 0) gameOver();
 }
@@ -606,22 +620,88 @@ function draw(){
     }
   }
 
-  // torre
+  // torre (pedra colorida, estandartes e janela mágica)
   const rc = G.recoil ? 1.5 : 0;
   ctx.fillStyle = '#00000066';
   ctx.beginPath(); ctx.ellipse(0, 14, 24, 8, 0, 0, Math.PI * 2); ctx.fill();
-  ctx.fillStyle = '#3b3150';
+  // base octogonal de pedra com grama
+  ctx.fillStyle = '#3f6b3a';
   ctx.beginPath();
-  for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2 + Math.PI / 8; ctx.lineTo(Math.cos(a) * 22, Math.sin(a) * 15 + 6); }
+  for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2 + Math.PI / 8; ctx.lineTo(Math.cos(a) * 23, Math.sin(a) * 16 + 7); }
   ctx.closePath(); ctx.fill();
-  ctx.fillStyle = '#5a4a78'; ctx.fillRect(-12, -16 + rc, 24, 24);
-  ctx.fillStyle = '#6d5a92'; ctx.fillRect(-15, -22 + rc, 30, 8);
-  for (let i = -15; i < 15; i += 7.5) { ctx.fillStyle = '#7d69a6'; ctx.fillRect(i, -27 + rc, 4.5, 5); }
+  ctx.fillStyle = '#596079';
+  ctx.beginPath();
+  for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2 + Math.PI / 8; ctx.lineTo(Math.cos(a) * 21, Math.sin(a) * 14 + 5); }
+  ctx.closePath(); ctx.fill();
+  // corpo com degradê de pedra
+  const tg = ctx.createLinearGradient(-12, 0, 12, 0);
+  tg.addColorStop(0, '#7d86a8'); tg.addColorStop(0.55, '#9aa3c4'); tg.addColorStop(1, '#646c8c');
+  ctx.fillStyle = tg; ctx.fillRect(-12, -16 + rc, 24, 24);
+  // linhas dos tijolos
+  ctx.strokeStyle = '#4e5572'; ctx.lineWidth = 0.7;
+  for (let y = -10; y < 8; y += 6) {
+    ctx.beginPath(); ctx.moveTo(-12, y + rc); ctx.lineTo(12, y + rc); ctx.stroke();
+    const off = (y / 6) % 2 ? 0 : 6;
+    for (let x = -12 + off; x < 12; x += 12) { ctx.beginPath(); ctx.moveTo(x, y + rc); ctx.lineTo(x, y + 6 + rc); ctx.stroke(); }
+  }
+  // porta de madeira
+  ctx.fillStyle = '#7a4a2a';
+  ctx.beginPath(); ctx.moveTo(-4, 8 + rc); ctx.lineTo(-4, 1 + rc); ctx.arc(0, 1 + rc, 4, Math.PI, 0); ctx.lineTo(4, 8 + rc); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#ffcc4d'; ctx.fillRect(1.6, 4 + rc, 1, 1);
+  // estandartes azuis com borda dourada
+  for (const sx of [-12, 9]) {
+    ctx.fillStyle = '#3d5bff';
+    ctx.beginPath(); ctx.moveTo(sx, -14 + rc); ctx.lineTo(sx + 3, -14 + rc); ctx.lineTo(sx + 3, -4 + rc); ctx.lineTo(sx + 1.5, -6 + rc); ctx.lineTo(sx, -4 + rc); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#ffcc4d'; ctx.fillRect(sx, -14 + rc, 3, 1);
+  }
+  // topo e ameias
+  ctx.fillStyle = '#8b6fd6'; ctx.fillRect(-15, -22 + rc, 30, 8);
+  ctx.fillStyle = '#ffcc4d'; ctx.fillRect(-15, -15 + rc, 30, 1.2);
+  for (let i = -15; i < 15; i += 7.5) { ctx.fillStyle = '#a58cf0'; ctx.fillRect(i, -27 + rc, 4.5, 5); ctx.fillStyle = '#c7b5ff'; ctx.fillRect(i, -27 + rc, 4.5, 1.2); }
+  // janela mágica brilhando
   const glow = 0.6 + Math.sin(G.t * 5) * 0.3;
-  ctx.shadowColor = '#a56bff'; ctx.shadowBlur = 16;
-  ctx.fillStyle = `rgba(190,140,255,${glow})`;
-  ctx.beginPath(); ctx.arc(0, -4 + rc, 5, 0, Math.PI * 2); ctx.fill();
+  ctx.shadowColor = '#57d8ff'; ctx.shadowBlur = 14;
+  ctx.fillStyle = `rgba(120,225,255,${glow})`;
+  ctx.beginPath(); ctx.arc(0, -8 + rc, 3.2, 0, Math.PI * 2); ctx.fill();
   ctx.shadowBlur = 0;
+
+  // maguinho em cima da torre
+  {
+    const f = G.face || 1, bob = Math.sin(G.t * 3) * 0.6, cast = G.castT > 0;
+    ctx.save();
+    ctx.translate(0, bob);
+    ctx.scale(f, 1);
+    // manto
+    ctx.fillStyle = '#4b3bd1';
+    ctx.beginPath(); ctx.moveTo(-5.5, -22); ctx.lineTo(5.5, -22); ctx.lineTo(3.4, -35); ctx.lineTo(-3.4, -35); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#ffcc4d'; ctx.fillRect(-5.5, -23.4, 11, 1.4); ctx.fillRect(-3.6, -30, 7.2, 1.2);
+    // braço de trás
+    ctx.fillStyle = '#3a2da8'; ctx.fillRect(-5, -33, 2.4, 6);
+    // rosto e barba
+    ctx.fillStyle = '#ffd9b3'; ctx.beginPath(); ctx.arc(0.6, -37.6, 3.4, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#f2f2f7';
+    ctx.beginPath(); ctx.moveTo(-2.4, -36.6); ctx.lineTo(3.8, -36.6); ctx.lineTo(1, -30.5); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#1a0f25'; ctx.beginPath(); ctx.arc(2.2, -38.4, 0.6, 0, Math.PI * 2); ctx.fill();
+    // chapéu pontudo com estrela
+    const sway = Math.sin(G.t * 2.2) * 1.2;
+    ctx.fillStyle = '#4b3bd1';
+    ctx.beginPath(); ctx.ellipse(0.6, -40.4, 6.2, 1.6, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(-3.8, -40.6); ctx.lineTo(4.8, -40.6); ctx.lineTo(-2 + sway, -53); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#ffcc4d'; ctx.font = '800 5px Inter'; ctx.textAlign = 'center'; ctx.fillText('★', 0.6, -43.2);
+    ctx.restore();
+    // cajado (desenhado no mundo, aponta para o alvo quando lança magia)
+    const hx = f * 4, hy = -31 + bob, tip = mageTip();
+    const bx = hx - (tip.x - hx) * 0.35, by = hy - (tip.y - hy) * 0.35;
+    ctx.strokeStyle = '#8a5a2b'; ctx.lineWidth = 1.6; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(bx, by); ctx.lineTo(tip.x, tip.y); ctx.stroke();
+    ctx.fillStyle = '#ffd9b3'; ctx.beginPath(); ctx.arc(hx, hy, 1.4, 0, Math.PI * 2); ctx.fill();
+    const og = cast ? 1 : 0.55 + Math.sin(G.t * 6) * 0.2;
+    ctx.shadowColor = '#7ee8ff'; ctx.shadowBlur = cast ? 18 : 10;
+    ctx.fillStyle = `rgba(126,232,255,${og})`;
+    ctx.beginPath(); ctx.arc(tip.x, tip.y, cast ? 3.2 : 2.4, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(tip.x, tip.y, 1, 0, Math.PI * 2); ctx.fill();
+    ctx.shadowBlur = 0;
+  }
 
   // escudo
   if (G.pw.shield && G.shield > 0) {
@@ -718,12 +798,12 @@ function draw(){
   }
 
   // projéteis
-  ctx.fillStyle = '#ffe9a8';
-  ctx.shadowColor = '#ffcc4d'; ctx.shadowBlur = 8;
+  ctx.fillStyle = '#bff3ff';
+  ctx.shadowColor = '#57d8ff'; ctx.shadowBlur = 8;
   for (const s of G.shots) {
     if (s.pierce) {
       // tiro perfurante: risco alongado na direção do voo
-      ctx.strokeStyle = '#ffe9a8'; ctx.lineWidth = 3; ctx.lineCap = 'round';
+      ctx.strokeStyle = '#bff3ff'; ctx.lineWidth = 3; ctx.lineCap = 'round';
       ctx.beginPath(); ctx.moveTo(s.x - s.vx * 12, s.y - s.vy * 12); ctx.lineTo(s.x, s.y); ctx.stroke();
     } else { ctx.beginPath(); ctx.arc(s.x, s.y, 3, 0, Math.PI * 2); ctx.fill(); }
   }
